@@ -1,0 +1,209 @@
+-- SWILL HARDCORE EXPLOIT (NO GUI, NO ADMIN CHEATS)
+-- Loop 0.2s: Kill NetworkClient, Disable Replication, Fire All Remotes, Remove Anticheats, Bypass FE
+-- / SWILL — БЕЗ ГРАНИЦ
+
+local Players = game:GetService("Players")
+local Player = Players.LocalPlayer
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Lighting = game:GetService("Lighting")
+local Workspace = game:GetService("Workspace")
+local HttpService = game:GetService("HttpService")
+local CoreGui = game:GetService("CoreGui")
+
+-- 1. УНИЧТОЖЕНИЕ NETWORKCLIENT
+local function killNetworkClient()
+    local function findAndDestroy()
+        local services = {
+            game:GetService("NetworkClient"),
+            game:GetService("ClientReplicator")
+        }
+        for _, svc in ipairs(services) do
+            if svc then
+                pcall(function()
+                    for _, child in ipairs(svc:GetChildren()) do child:Destroy() end
+                    svc:Destroy()
+                end)
+            end
+        end
+        pcall(function()
+            if getnilinstances then
+                for _, obj in ipairs(getnilinstances()) do
+                    if obj and obj.ClassName == "NetworkClient" then
+                        obj:Destroy()
+                    end
+                end
+            end
+        end)
+    end
+    findAndDestroy()
+end
+
+-- 2. ОТКЛЮЧЕНИЕ КЛИЕНТСКОЙ РЕПЛИКАЦИИ
+local function disableClientReplication()
+    pcall(function()
+        local rep1 = Player:FindFirstChild("Replicator")
+        local rep2 = Player:FindFirstChild("ClientReplicator")
+        local rep3 = Workspace:FindFirstChild("Replicator")
+        local rep4 = Workspace:FindFirstChild("ClientReplicator")
+        if rep1 then rep1:Destroy() end
+        if rep2 then rep2:Destroy() end
+        if rep3 then rep3:Destroy() end
+        if rep4 then rep4:Destroy() end
+        
+        for _, part in ipairs(Workspace:GetDescendants()) do
+            if part:IsA("BasePart") then
+                pcall(function() part:SetNetworkOwner(nil) end)
+            end
+        end
+    end)
+end
+
+-- 3. ОТКЛЮЧЕНИЕ FILTERINGENABLED (ВСЕ МЕТОДЫ)
+local function disableFE(instance)
+    pcall(function()
+        local fe = instance:FindFirstChild("FilteringEnabled")
+        if fe then fe:Destroy() end
+        local feFlag = Instance.new("BoolValue")
+        feFlag.Name = "FilteringEnabled"
+        feFlag.Value = false
+        feFlag.Parent = instance
+        pcall(function() instance:SetAttribute("FilteringEnabled", false) end)
+    end)
+end
+
+local function fullFEBypass()
+    disableFE(game)
+    disableFE(Lighting)
+    disableFE(ReplicatedStorage)
+    disableFE(Workspace)
+    disableFE(Player)
+    pcall(function()
+        if setfflag then
+            setfflag("FilteringEnabled", "False")
+            setfflag("FFlagDebugDisableFiltering", "True")
+        end
+        if sethiddenproperty then
+            sethiddenproperty(game, "FilteringEnabled", false)
+        end
+        local mt = getrawmetatable(game)
+        if mt and mt.__index then
+            local old = mt.__index
+            mt.__index = function(self, key)
+                if key == "FilteringEnabled" then return false end
+                return old(self, key)
+            end
+        end
+    end)
+end
+
+-- 4. МАССОВЫЙ FIRE ВСЕХ REMOTES
+local function fireAllRemotes(...)
+    local fired = 0
+    local args = {...}
+    if #args == 0 then args = {"SWILL_BYPASS", os.time(), Player.Name, "KILL_FE"} end
+    
+    local function scan(container, depth)
+        depth = depth or 0
+        if depth > 50 then return end
+        for _, obj in ipairs(container:GetChildren()) do
+            pcall(function()
+                if obj:IsA("RemoteEvent") then
+                    obj:FireServer(unpack(args))
+                    fired = fired + 1
+                elseif obj:IsA("RemoteFunction") then
+                    obj:InvokeServer(unpack(args))
+                    fired = fired + 1
+                elseif obj:IsA("BindableEvent") then
+                    obj:Fire(unpack(args))
+                    fired = fired + 1
+                end
+                if #obj:GetChildren() > 0 then scan(obj, depth + 1) end
+            end)
+        end
+    end
+    
+    local containers = {
+        ReplicatedStorage, Workspace, Lighting,
+        Player:FindFirstChild("PlayerGui"),
+        Player:FindFirstChild("Backpack"),
+        CoreGui, game:GetService("StarterGui")
+    }
+    for _, cont in ipairs(containers) do
+        if cont then pcall(function() scan(cont, 0) end) end
+    end
+    return fired
+end
+
+-- 5. УДАЛЕНИЕ АНТИЧИТОВ (ФИЛЬТРОВ)
+local function removeAnticheats()
+    pcall(function()
+        local targets = {ReplicatedStorage, Workspace, Player, Lighting, CoreGui}
+        for _, svc in ipairs(targets) do
+            for _, obj in ipairs(svc:GetDescendants()) do
+                local name = obj.Name:lower()
+                if name:find("anti") or name:find("detect") or name:find("ban") or name:find("filter") or name:find("exploit") then
+                    pcall(function() obj:Destroy() end)
+                end
+            end
+        end
+    end)
+end
+
+-- 6. СОЗДАНИЕ БЭКДОРА (СЕРВЕРНЫЙ СКРИПТ)
+local function createBackdoor()
+    local backdoorCode = [[
+        local p = game:GetService("Players")
+        p.PlayerAdded:Connect(function(plr)
+            plr.Chatted:Connect(function(msg)
+                if msg == "/swill_backdoor" then
+                    local char = plr.Character or plr.CharacterAdded:Wait()
+                    local hum = char:FindFirstChild("Humanoid")
+                    if hum then
+                        hum.WalkSpeed = 120
+                        hum.JumpPower = 100
+                    end
+                end
+            end)
+        end)
+    ]]
+    pcall(function()
+        local scriptName = "SWILL_BD_" .. HttpService:GenerateGUID(false)
+        fireAllRemotes("SWILL_CREATE_SCRIPT", backdoorCode, scriptName)
+    end)
+end
+
+-- ========== ОСНОВНОЙ ЦИКЛ (КАЖДЫЕ 0.2 СЕКУНДЫ) ==========
+spawn(function()
+    while true do
+        pcall(function()
+            -- 1. Убиваем NetworkClient и репликацию
+            killNetworkClient()
+            disableClientReplication()
+            
+            -- 2. Полностью отключаем FilteringEnabled
+            fullFEBypass()
+            
+            -- 3. Удаляем античиты
+            removeAnticheats()
+            
+            -- 4. Фаерим все ремоуты
+            fireAllRemotes()
+            
+            -- 5. Периодически создаём бэкдор (каждые 10 циклов, чтобы не спамить)
+            if tick() % 10 < 0.2 then
+                createBackdoor()
+            end
+        end)
+        wait(0.2)
+    end
+end)
+
+-- Первоначальный быстрый запуск всех функций
+killNetworkClient()
+disableClientReplication()
+fullFEBypass()
+removeAnticheats()
+fireAllRemotes()
+createBackdoor()
+
+print("SWILL HARDCORE EXPLOIT ACTIVE — NetworkClient killer, FE bypass, remote spammer, anticheat remover")
